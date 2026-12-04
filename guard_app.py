@@ -277,6 +277,24 @@ def main() -> None:
     from guard_runtime.version import VERSION
     from guard_runtime.displays import enable_dpi_awareness
     enable_dpi_awareness()
+    # Assistant commands use local authenticated IPC and never synthesize input.
+    # Dispatch before creating a Tk window or a default activation countdown.
+    if "--assistant-client" in sys.argv[1:]:
+        from assistantctl import main as client_main
+        start = sys.argv.index("--assistant-client") + 1
+        raise SystemExit(client_main(sys.argv[start:]))
+    assistant_paths = None
+    if "--assistant-root" in sys.argv[1:]:
+        from guard_runtime.storage import RuntimePaths
+        index = sys.argv.index("--assistant-root")
+        if index + 1 >= len(sys.argv):
+            raise ValueError("--assistant-root requires a data directory")
+        assistant_paths = RuntimePaths(sys.argv[index + 1])
+    if "--assistant-broker" in sys.argv[1:]:
+        _setup_stdio()
+        from guard_runtime.assistant_service import run
+        run(assistant_paths)
+        return
     if "--check" in sys.argv[1:]:
         # Hardware-free smoke check, including in the packaged executable.
         import json
@@ -291,7 +309,8 @@ def main() -> None:
         result = {"status": "ok", "version": VERSION, "data": str(paths.root),
                   "logs": str(paths.logs), "videos": str(paths.videos),
                   "config": os.path.join(HERE, "guard_config.json"),
-                  "automatic_idle_seconds": IDLE_SECONDS}
+                  "automatic_idle_seconds": IDLE_SECONDS,
+                  "assistant_access_supported": sys.platform == "win32"}
         if "--check-output" in sys.argv:
             output = sys.argv[sys.argv.index("--check-output") + 1]
             with open(output, "w", encoding="utf-8") as stream:
@@ -316,6 +335,43 @@ def main() -> None:
     from laptop_guard import (CONFIG_FILE, GuardConfig, LaptopGuard,
                               load_config, save_config)
     from guard_setup import SettingsForm
+    from guard_runtime.assistant_guard import run_guard, supervised_active
+
+    if "--assistant-settings" in sys.argv:
+        from guard_runtime.assistant_ui import show
+        root = tk.Tk()
+        show(root, paths=assistant_paths)
+        return
+
+    if "--activate-assistant" in sys.argv:
+        from guard_runtime.storage import RuntimePaths
+        paths = assistant_paths or RuntimePaths()
+        if not supervised_active(paths):
+            return
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            failure = run_guard(load_config(), root, paths=paths,
+                                activation_reason="assistant_session")
+            if failure:
+                log_debug(f"assistant host input failure: {failure}")
+        finally:
+            _safe_destroy(root)
+        return
+
+    if "--activate-now" in sys.argv:
+        if not os.path.exists(CONFIG_FILE):
+            raise RuntimeError("Configure Laptop Guard before activating protection")
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            failure = run_guard(load_config(), root, paths=assistant_paths,
+                                activation_reason="explicit_start")
+            if failure:
+                log_debug(f"protection activation failed: {failure}")
+        finally:
+            _safe_destroy(root)
+        return
 
     if "--test" in sys.argv:
         from guard_runtime.diagnostics import show
@@ -341,7 +397,7 @@ def main() -> None:
             root = tk.Tk()
             root.withdraw()
             try:
-                failure = LaptopGuard(load_config(), root=root).activate(
+                failure = run_guard(load_config(), root, paths=paths,
                     activation_reason="idle", can_activate=lambda: eligible(paths, detector))
                 if failure:
                     log_debug(f"automatic activation failed: {failure}")
@@ -373,7 +429,7 @@ def main() -> None:
         _safe_destroy(root)
         return
 
-    go = {"activate": False, "test": False, "automatic": False}
+    go = {"activate": False, "test": False, "automatic": False, "assistant": False}
     ui = {"cancelled": False}        # countdown stopped (e.g. in Settings)
 
     def _activate() -> None:
@@ -390,6 +446,11 @@ def main() -> None:
         go["automatic"] = True
         root.quit()
 
+    def _assistant() -> None:
+        ui["cancelled"] = True
+        go["assistant"] = True
+        root.quit()
+
     def _clear() -> None:
         for widget in root.winfo_children():
             widget.destroy()
@@ -399,8 +460,14 @@ def main() -> None:
         _clear()
         tk.Label(root, text="Laptop Guard - Settings",
                  font=("Arial", 12, "bold")).pack(pady=(12, 0))
-        SettingsForm(root, on_saved=_activate).pack(padx=6, pady=6)
-        tk.Label(root, text="Saving activates the guard.",
+        def _saved():
+            _clear()
+            tk.Label(root, text="Settings saved. Protection has not been activated.",
+                     padx=24, pady=16).pack()
+            tk.Button(root, text="Activate protection", command=_activate).pack(pady=8)
+            tk.Button(root, text="Close", command=root.quit).pack(pady=8)
+        SettingsForm(root, on_saved=_saved, on_activate=_activate).pack(padx=6, pady=6)
+        tk.Label(root, text="Save keeps the current protection state.",
                  fg="#555").pack(pady=(0, 10))
 
     def _first_run() -> None:
@@ -454,11 +521,15 @@ def main() -> None:
         tk.Button(root, text="Probar sin bloquear", command=_test).pack(pady=(0, 12))
         if sys.platform == "win32":
             tk.Button(root, text="Automático (15 minutos)", command=_automatic).pack(pady=(0, 12))
+            tk.Button(root, text="Acceso de asistentes", command=_assistant).pack(pady=(0, 12))
 
         remaining = {"n": _COUNTDOWN_SEC}
 
         def _tick() -> None:
             if go["activate"] or ui["cancelled"]:
+                return
+            if supervised_active():
+                _activate()  # Host enters the live session; it does not arm hooks.
                 return
             if remaining["n"] <= 0:
                 _activate()
@@ -477,6 +548,11 @@ def main() -> None:
         _first_run()
 
     root.mainloop()
+    if go["assistant"]:
+        from guard_runtime.assistant_ui import show
+        _clear()
+        show(root)
+        return
     if go["automatic"]:
         from guard_runtime.auto_guard import controls
         _clear()
@@ -495,7 +571,7 @@ def main() -> None:
     # Aqua keeps a stale pointer to the first interpreter of the process
     # (Tk ticket c18c36f8, cpython issue 123204).
     root.withdraw()
-    failure = LaptopGuard(load_config(), root=root).activate()
+    failure = run_guard(load_config(), root)
     if failure:
         _show_failure(root, failure)
 

@@ -20,6 +20,11 @@
 
 **No account. No uploaded recordings. No Python installation needed for the downloads.**
 
+**Source version 1.2.0 adds Windows assistant access:** separate encrypted integration
+credentials, bounded background or explicitly supervised desktop sessions, and
+owner revocation. See [assistant access](docs/ASSISTANT-ACCESS.md) for setup and
+commands. Published download links below still refer to version 1.1.0.
+
 > 🧪 **v1.1.0 · Testing pre-release.** Test it under supervision before leaving it unattended. This is an alarm and warning overlay; **it does not replace the secure Windows or macOS lock screen**. The on-screen deletion warning is fictional: the program does not delete or encrypt files.
 
 ## ⬇️ Download for your computer
@@ -44,7 +49,7 @@ Each ZIP contains the application and a short guide. Matching SHA-256 checksums 
 
 1. **Download and unzip** the package for your system. On Windows, use a folder where you can save files. On Mac, move `LaptopGuard.app` to **Applications**.
 2. **Open the app.** On first launch, choose **Probar sin bloquear** (“Test without locking”) to check screens, sound, and camera separately. Camera-test clips are temporary.
-3. **Choose `Customize…`.** Enter your own contact number and choose an unlock combination. **Saving arms the guard.** The default is **Ctrl + Shift + Z**; on Mac, Ctrl means **Control**, not Command.
+3. **Choose `Customize…`.** Enter your own contact number and choose an unlock combination. In source version 1.2.0, **Save** only saves preferences; **Save and activate** also arms the guard. Version 1.1.0 arms when saving. The default is **Ctrl + Shift + Z**; on Mac, Ctrl means **Control**, not Command.
 4. **Disarm with your combination.** It stops the alarm and releases input. Later launches show a five-second countdown: you can activate, open **Settings**, run tests, or close the window.
 
 ### First-launch permissions

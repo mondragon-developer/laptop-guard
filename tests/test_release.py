@@ -41,3 +41,11 @@ class ReleaseTests(unittest.TestCase):
                 bundle.writestr("LaptopGuard/logs/guard.jsonl", "private")
             with self.assertRaisesRegex(ValueError, "Private runtime"):
                 validate_archive(archive)
+
+    def test_rejects_assistant_credentials_in_release(self):
+        with tempfile.TemporaryDirectory() as folder:
+            archive = Path(folder) / "bad-credentials.zip"
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("LaptopGuard/assistant_access/credentials.bin", b"private")
+            with self.assertRaisesRegex(ValueError, "Private runtime"):
+                validate_archive(archive)

@@ -20,7 +20,8 @@ TARGETS = {
     "macos-apple-silicon": ("darwin", "arm64", "LaptopGuard.app", "macos"),
     "macos-intel": ("darwin", "x86_64", "LaptopGuard.app", "macos"),
 }
-PRIVATE_NAMES = {"guard_config.json", "auto_guard.json", "logs", "videos", "__pycache__"}
+PRIVATE_NAMES = {"guard_config.json", "auto_guard.json", "assistant_access",
+                 "credentials.bin", "logs", "videos", "__pycache__"}
 
 
 def validate_archive(path):

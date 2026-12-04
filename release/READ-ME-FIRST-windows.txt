@@ -1,6 +1,6 @@
 LAPTOP GUARD - Windows
 =======================
-Version 1.1.0 — Windows 10/11 x64 (Intel/AMD). No Python needed.
+Version 1.2.0 — Windows 10/11 x64 (Intel/AMD). No Python needed.
 
 1. Unzip this folder anywhere you like (Desktop is fine) and keep the
    files together.
@@ -49,6 +49,34 @@ or pause. Reopen these controls after signing in to start the watcher;
 this portable ZIP does not install a Windows startup entry.
 
 Choose Customize to enter your OWN contact number and combination.
-Saving settings activates the guard. Logs and clips remain on this PC.
+Save only saves preferences. Save and activate also arms the guard.
+Logs and clips remain on this PC.
 This is an alarm/overlay, not a Windows secure lock. The deletion warning
 is a deterrent message: the program does not delete or encrypt files.
+
+Assistant access (Windows): choose Acceso de asistentes during startup,
+or run LaptopGuard.exe --assistant-settings. Verify your existing owner
+combination before adding an integration. Each integration gets a local
+encrypted credential; the app never displays its secret.
+
+Background sessions preserve the current input protection. Supervised
+sessions explicitly RELEASE PHYSICAL KEYBOARD AND MOUSE INPUT, including
+for anyone in front of the computer. They do not unlock a Windows lock
+screen. The owner must allow this mode when enrolling the integration.
+
+Sessions default to 30 minutes (maximum 60, subject to the integration's
+limit). Clients send a heartbeat every 30 seconds or faster; 90 seconds
+without a heartbeat expires the permission. A heartbeat cannot extend
+the maximum duration. Closing the status window only minimizes it.
+
+Packaged client usage, with a safe JSON response file:
+  LaptopGuard.exe --assistant-client clients --output assistant-status.json
+  LaptopGuard.exe --assistant-client status --client ID --output assistant-status.json
+
+Full setup, start/heartbeat/stop/run commands and limitations:
+https://github.com/mondragon-developer/laptop-guard/blob/master/docs/ASSISTANT-ACCESS.md
+
+Credentials are stored under assistant_access/ and are private to this
+Windows account. Never share or include that directory in a release.
+This protects credentials across accounts, not against hostile software
+already running with the same Windows user permissions.

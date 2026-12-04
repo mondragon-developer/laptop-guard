@@ -12,6 +12,7 @@ from datetime import datetime
 
 from .idle import IdlePolicy, WindowsIdle
 from .storage import InstanceLock, RuntimePaths, atomic_json, read_json
+from .assistant_guard import supervised_active
 
 IDLE_SECONDS = 15 * 60
 
@@ -38,18 +39,21 @@ def launch(mode):
 
 
 def guard_busy(paths):
-    lock = InstanceLock(paths.logs / "guard.lock")
-    try:
-        lock.acquire()
-    except RuntimeError:
-        return True
-    else:
-        lock.release()
-        return False
+    # The host lock remains held while an assistant temporarily releases input.
+    for name in ("guard.lock", "guard_host.lock"):
+        lock = InstanceLock(paths.logs / name)
+        try:
+            lock.acquire()
+        except RuntimeError:
+            return True
+        else:
+            lock.release()
+    return False
 
 
 def eligible(paths, detector):
-    return settings(paths)["enabled"] and detector.desktop_available() and detector.seconds() >= IDLE_SECONDS
+    return (settings(paths)["enabled"] and not supervised_active(paths)
+            and detector.desktop_available() and detector.seconds() >= IDLE_SECONDS)
 
 
 class AutoWatcher:
@@ -98,8 +102,14 @@ class AutoWatcher:
                 self.child = None
                 self.policy.reset(now)
             busy = self.child is not None or guard_busy(self.paths)
-            state, remaining = self.policy.step(now, self.detector.seconds(), enabled=enabled,
+            assistant = supervised_active(self.paths)
+            state, remaining = self.policy.step(now, self.detector.seconds(), enabled=enabled and not assistant,
                                                 available=self.detector.desktop_available(), busy=busy)
+            if assistant and not busy:
+                # A lease can start while the guard was disarmed. A host must own
+                # its eventual rearm; merely pausing the idle watcher is not enough.
+                self.child = launch("--activate-assistant")
+                busy = True
             if state == "warning":
                 self.label.config(text=f"Laptop Guard se activará en {math.ceil(remaining)} segundos.\n\n"
                                        "Mueve el mouse o pulsa una tecla para cancelar.")
@@ -115,7 +125,8 @@ class AutoWatcher:
             if state == "activate" and eligible(self.paths, self.detector):
                 self.event("idle_activation_requested", idle_minutes=15)
                 self.child = launch("--activate-idle")
-            status = "guard_active" if busy else ("paused" if not enabled else state)
+            status = "assistant_supervised" if assistant else (
+                "guard_active" if busy else ("paused" if not enabled else state))
             if status != self.last_state or now - self.last_status >= 10:
                 if status != self.last_state:
                     self.event("idle_monitor_state", state=status)
@@ -160,6 +171,7 @@ def controls(root):
     tk.Button(root, text="Activar automático (15 minutos)", command=lambda: enable(True)).pack(padx=20, pady=5, fill="x")
     tk.Button(root, text="Pausar automático", command=lambda: enable(False)).pack(padx=20, pady=5, fill="x")
     tk.Button(root, text="Probar sin bloquear", command=lambda: launch("--test")).pack(padx=20, pady=5, fill="x")
+    tk.Button(root, text="Acceso de asistentes", command=lambda: launch("--assistant-settings")).pack(padx=20, pady=5, fill="x")
     tk.Button(root, text="Cerrar ventana", command=root.destroy).pack(padx=20, pady=(5, 15), fill="x")
     def refresh():
         enabled = settings(paths)["enabled"]

@@ -20,6 +20,12 @@
 
 **Sin cuenta. Sin subir grabaciones. Sin instalar Python para usar las descargas.**
 
+**El código de la versión 1.2.0 añade acceso de asistentes en Windows:**
+credenciales cifradas por integración, sesiones temporales en segundo plano o
+visuales supervisadas, y revocación por el propietario. Consulta la
+[guía de acceso de asistentes](docs/ASSISTANT-ACCESS.md). Los enlaces de descarga
+publicados más abajo siguen correspondiendo a la versión 1.1.0.
+
 > 🧪 **v1.1.0 · Versión preliminar para pruebas.** Pruébala primero de forma supervisada. Es una alarma con una pantalla de aviso; **no sustituye el bloqueo seguro de Windows o macOS**. El mensaje disuasorio de la pantalla es ficticio: el programa no borra ni cifra archivos.
 
 ## ⬇️ Descarga para tu computador
@@ -44,7 +50,7 @@ Cada ZIP contiene la aplicación y una guía breve. En el [release](https://gith
 
 1. **Descarga y descomprime** el ZIP de tu sistema. En Windows, usa una carpeta donde puedas guardar archivos. En Mac, mueve `LaptopGuard.app` a **Aplicaciones**.
 2. **Abre la aplicación.** En el primer inicio puedes elegir **Probar sin bloquear** para comprobar pantallas, sonido y cámara por separado. Los videos de prueba son temporales.
-3. **Personaliza con `Customize…`.** Introduce tu propio número de contacto y elige tu combinación para desactivar. **Al guardar, la protección se activa.** La combinación predeterminada es **Ctrl + Shift + Z**; en Mac, Ctrl significa **Control**, no Command.
+3. **Personaliza con `Customize…`.** Introduce tu propio número de contacto y elige tu combinación para desactivar. En el código de la versión 1.2.0, **Save** solo guarda preferencias; **Save and activate** también activa la protección. La versión 1.1.0 activa al guardar. La combinación predeterminada es **Ctrl + Shift + Z**; en Mac, Ctrl significa **Control**, no Command.
 4. **Vuelve con tu combinación.** Al presionarla, se detiene la alarma y se libera la entrada. En las siguientes aperturas hay una cuenta regresiva de cinco segundos: puedes activar, abrir **Settings**, probar o cerrar la ventana.
 
 ### Al abrir por primera vez

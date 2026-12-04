@@ -33,9 +33,11 @@ class SettingsForm(tk.Frame):
     """
 
     def __init__(self, parent: tk.Misc,
-                 on_saved: Optional[Callable[[], None]] = None) -> None:
+                 on_saved: Optional[Callable[[], None]] = None,
+                 on_activate: Optional[Callable[[], None]] = None) -> None:
         super().__init__(parent)
         self._on_saved = on_saved
+        self._on_activate = on_activate
         pad = {"padx": 10, "pady": 5}
 
         tk.Label(self, text="Phone number shown on the warning screen:"
@@ -74,6 +76,9 @@ class SettingsForm(tk.Frame):
         btns.grid(row=8, column=0, columnspan=2, pady=8)
         tk.Button(btns, text="Save", width=12, default="active",
                   command=self._save).pack(side="left", padx=6)
+        if on_activate is not None:
+            tk.Button(btns, text="Save and activate", width=18,
+                      command=lambda: self._save(activate=True)).pack(side="left", padx=6)
         tk.Button(btns, text="Restore defaults", width=14,
                   command=lambda: self._fill(GuardConfig())
                   ).pack(side="left", padx=6)
@@ -95,7 +100,7 @@ class SettingsForm(tk.Frame):
             entry.delete(0, "end")
             entry.insert(0, value)
 
-    def _save(self) -> None:
+    def _save(self, activate=False) -> None:
         phone = self._phone.get().strip()
         if not phone:
             messagebox.showerror("Missing phone",
@@ -135,7 +140,9 @@ class SettingsForm(tk.Frame):
                 "Could not save",
                 f"Settings could not be written:\n{exc}")
             return
-        if self._on_saved is not None:
+        if activate and self._on_activate is not None:
+            self._on_activate()
+        elif self._on_saved is not None:
             self._on_saved()
         else:
             messagebox.showinfo(

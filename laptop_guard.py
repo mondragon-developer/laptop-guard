@@ -502,6 +502,8 @@ class InputGuard:
         self._on_deact = on_deactivate
         self._on_attempt = on_attempt or (lambda source: None)
         self._triggered = threading.Event()   # fire alarm only once per session
+        self.ready = threading.Event()
+        self.suppression_active = False
         self._active = True
         self._expected = {k.lower() for k in config.key_combo}
         self._pressed: set[str] = set()
@@ -708,10 +710,12 @@ class InputGuard:
             self._listeners = [k_list, m_list]
             k_list.start()
             m_list.start()
+            self.suppression_active = True
         except Exception as exc:
             for listener in self._listeners:
                 listener.stop()
             self._on_attempt("input:passive_fallback")
+            self.suppression_active = False
             print(f"  [Guard] input suppression unavailable ({exc}); "
                   "falling back to passive listening", file=sys.stderr)
             k_list = keyboard.Listener(on_press=on_press, on_release=on_release)
@@ -719,6 +723,23 @@ class InputGuard:
             self._listeners = [k_list, m_list]
             k_list.start()
             m_list.start()
+
+        # A host must not report protection ready before both hooks initialize.
+        prepared = [threading.Event(), threading.Event()]
+        def wait_until_ready(listener, event):
+            listener.wait()
+            event.set()
+        for listener, event in zip(self._listeners, prepared):
+            threading.Thread(target=wait_until_ready, args=(listener, event),
+                             name="guard-input-ready", daemon=True).start()
+        deadline = time.monotonic() + 5
+        while self._active and not all(event.is_set() for event in prepared):
+            if time.monotonic() >= deadline or not all(listener.is_alive() for listener in self._listeners):
+                raise RuntimeError("Input listeners did not initialize")
+            time.sleep(0.02)
+        if not self._active:
+            return
+        self.ready.set()
 
         # Keep this thread alive while guard is active
         while self._active:
@@ -854,6 +875,7 @@ class LaptopGuard:
         self._media_threads = []
         self._input = None
         self._unlocked = False
+        self.paused_for_assistant = False
 
     # ---- callbacks (called from InputGuard / pynput threads) -------------
     def _on_unauthorized(self) -> None:
@@ -894,7 +916,8 @@ class LaptopGuard:
             self._audit.emit("input_attempt", source=source, count=1)
 
     # ---- public API ------------------------------------------------------
-    def activate(self, activation_reason="manual", can_activate=None) -> Optional[str]:
+    def activate(self, activation_reason="manual", can_activate=None,
+                 should_pause=None, on_ready=None) -> Optional[str]:
         """Block until the guard is deactivated.
 
         Returns None after a normal deactivation, or a short reason
@@ -913,6 +936,19 @@ class LaptopGuard:
         )
         self._input = guard
         worker = threading.Thread(target=guard.start, daemon=True)
+        ready_reported = False
+
+        def closing():
+            nonlocal ready_reported
+            if should_pause is not None and should_pause():
+                self.paused_for_assistant = True
+                guard.stop()
+                return True
+            if guard.ready.is_set() and not ready_reported:
+                ready_reported = True
+                if on_ready is not None:
+                    on_ready(guard.suppression_active)
+            return not guard.is_active or bool(self._audit.error)
         self.paths.ensure()
         instance = InstanceLock(self.paths.logs / "guard.lock")
         instance.acquire()
@@ -929,19 +965,28 @@ class LaptopGuard:
                 reason = "activation_cancelled"
                 self._audit.emit("activation_cancelled", reason="activity_or_pause")
                 return None
+            if should_pause is not None and should_pause():
+                self.paused_for_assistant = True
+                reason = "assistant_session"
+                self._audit.emit("assistant_pause_requested")
+                return None
             self._power.prevent_shutdown()
             self._audit.emit("guard_activated", reason=activation_reason)
             self._audit.flush()
             worker.start()
             while guard.is_active and not guard.triggered.is_set():
+                if closing():
+                    break
                 if self._audit.error:
                     raise OSError(str(self._audit.error))
                 time.sleep(0.2)
             if guard.is_active:
-                self._screen.show(should_close=lambda: not guard.is_active or bool(self._audit.error))
+                self._screen.show(should_close=closing)
             if self._audit.error:
                 raise OSError(str(self._audit.error))
-            reason = "input_failure" if guard.failure else ("key_combination" if self._unlocked else "screen_closed")
+            reason = ("assistant_session" if self.paused_for_assistant else
+                      "input_failure" if guard.failure else
+                      "key_combination" if self._unlocked else "screen_closed")
         except KeyboardInterrupt:
             reason = "keyboard_interrupt"
         finally:
@@ -983,5 +1028,16 @@ if __name__ == "__main__":
     if INPUT_HELPER_ARG in sys.argv[1:]:
         # spawned by InputGuard on macOS: just run the input listeners
         input_helper_main()
-    elif LaptopGuard(load_config()).activate():
-        sys.exit(1)
+    else:
+        from guard_runtime.assistant_guard import configured, run_guard
+        if configured():
+            root = tk.Tk()
+            root.withdraw()
+            try:
+                failure = run_guard(load_config(), root)
+            finally:
+                root.destroy()
+        else:
+            failure = LaptopGuard(load_config()).activate()
+        if failure:
+            sys.exit(1)

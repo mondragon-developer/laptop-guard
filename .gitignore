@@ -2,6 +2,8 @@
 # Never commit this file; guard_config.example.json is the template.
 guard_config.json
 auto_guard.json
+assistant_access/
+assistant-client-status.json
 
 # Runtime artifacts - intrusion log and webcam clips of people.
 guard.log
